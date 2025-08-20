@@ -6,6 +6,7 @@ import { PlusIcon, TrashIcon, HistoryIcon, LoadIcon } from './IconComponents';
 import { ExerciseTimer } from './ExerciseTimer';
 import { ExerciseHistoryModal } from './ExerciseHistoryModal';
 import { ExerciseImages } from './ExerciseImages';
+import { StepByStepExerciseForm } from './StepByStepExerciseForm';
 
 const generateId = () => Date.now().toString(36) + Math.random().toString(36).substring(2);
 
@@ -294,6 +295,7 @@ export const LogWorkoutForm: React.FC = () => {
   const [overallNotes, setOverallNotes] = useState('');
   const [totalDuration, setTotalDuration] = useState<number | undefined>(undefined);
   const [isEditing, setIsEditing] = useState(false);
+  const [isStepByStepMode, setIsStepByStepMode] = useState(false);
 
   const convertToNewFormatIfNeeded = useCallback((exercise: Exercise): Exercise => {
     let newSetDetails: SetDetail[] = (exercise.setDetails || []).map(sd => ({
@@ -320,7 +322,7 @@ export const LogWorkoutForm: React.FC = () => {
       id: exercise.id || generateId(), 
       setDetails: newSetDetails,
       timedSets: typeof exercise.timedSets === 'number' ? exercise.timedSets : undefined,
-              sets: undefined, reps: undefined, weight: undefined, weight1: undefined, weight2: undefined 
+              sets: undefined, reps: undefined, weight: undefined
     };
   }, []);
 
@@ -484,7 +486,7 @@ export const LogWorkoutForm: React.FC = () => {
     setExercises(exercises.filter((_, i) => i !== index));
   };
   
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent, stepByStepNotes?: string, stepByStepDuration?: number) => {
     e.preventDefault();
     if (!workoutDate) {
       alert("La data dell'allenamento è obbligatoria.");
@@ -498,6 +500,10 @@ export const LogWorkoutForm: React.FC = () => {
       alert("La registrazione deve contenere almeno un esercizio.");
       return;
     }
+
+    // Usa i parametri step-by-step se forniti, altrimenti usa i valori dello stato
+    const finalNotes = stepByStepNotes !== undefined ? stepByStepNotes : overallNotes;
+    const finalDuration = stepByStepDuration !== undefined ? stepByStepDuration : totalDuration;
 
     const selectedTemplateDetails = templates.find(t => t.id === selectedTemplateId);
 
@@ -534,8 +540,8 @@ export const LogWorkoutForm: React.FC = () => {
       templateId: selectedTemplateId || undefined,
       templateName: selectedTemplateDetails?.name || undefined,
       exercises: processedExercises,
-      notes: overallNotes.trim() || undefined,
-      duration: totalDuration === undefined || isNaN(totalDuration) ? undefined : Number(totalDuration),
+      notes: finalNotes.trim() || undefined,
+      duration: finalDuration === undefined || isNaN(finalDuration) ? undefined : Number(finalDuration),
     };
 
     if (isEditing) {
@@ -592,86 +598,124 @@ export const LogWorkoutForm: React.FC = () => {
           </div>
         </div>
         
-        <h3 className="text-xl font-semibold text-gray-200 pt-4 border-t border-gray-700">Esercizi Svolti</h3>
-
-        <div className="space-y-4">
-          {exercises.map((ex, index) => (
-            <LoggedExerciseItem 
-              key={ex.id || `logged-ex-${index}`} 
-              exercise={ex} 
-              index={index} 
-              allLoggedWorkouts={loggedWorkouts}
-              onChange={handleExerciseChange} 
-              onSetDetailChange={handleSetDetailChange}
-              onAddSet={addSetToExercise}
-              onRemoveSet={removeSetFromExercise}
-              onRemove={removeExercise}
-            />
-          ))}
-        </div>
-        <button
-          type="button"
-          onClick={addExercise}
-          className="flex items-center justify-center w-full mt-2 py-2 px-4 border border-dashed border-gray-600 rounded-md text-gray-400 hover:text-gray-200 hover:border-gray-500 transition-colors"
-          aria-label="Aggiungi un nuovo esercizio alla registrazione"
-        >
-          <PlusIcon className="w-5 h-5 mr-2" /> Aggiungi Esercizio alla Registrazione
-        </button>
-
-        <div>
-          <label htmlFor="totalDuration" className="block text-sm font-medium text-gray-300 mb-1">Durata Totale Allenamento (minuti, opzionale)</label>
-          <input
-            type="number"
-            id="totalDuration"
-            value={totalDuration || ''}
-            onChange={(e) => setTotalDuration(e.target.value === '' ? undefined : parseInt(e.target.value))}
-            className="w-full p-3 bg-gray-700 text-gray-100 border border-gray-600 rounded-md focus:ring-2 focus:ring-accent focus:border-transparent outline-none"
-            placeholder="es., 60"
-          />
-        </div>
-        
-        <div>
-          <label htmlFor="overallNotes" className="block text-sm font-medium text-gray-300 mb-1">Note Generali Allenamento (Opzionale)</label>
-          <textarea
-            id="overallNotes"
-            value={overallNotes}
-            onChange={(e) => setOverallNotes(e.target.value)}
-            className="w-full p-3 bg-gray-700 text-gray-100 border border-gray-600 rounded-md focus:ring-2 focus:ring-accent focus:border-transparent outline-none"
-            rows={3}
-            placeholder="es., Ottima sessione! Un po' stanco sull'ultima serie."
-          />
-        </div>
-
-        <div className="flex justify-between items-center pt-6 border-t border-gray-700">
-          <div>
-            {isEditing && (
-              <button
-                type="button"
-                onClick={handleDelete}
-                className="flex items-center py-2 px-4 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-md transition-colors"
-                title="Elimina questa registrazione"
-              >
-                <TrashIcon className="w-5 h-5 mr-2" />
-                Elimina
-              </button>
-            )}
-          </div>
+        <div className="flex justify-between items-center pt-4 border-t border-gray-700">
+          <h3 className="text-xl font-semibold text-gray-200">Esercizi Svolti</h3>
           <div className="flex items-center space-x-3">
+            <span className="text-sm text-gray-400">Modalità:</span>
             <button
               type="button"
-              onClick={() => navigate('/')}
-              className="py-2 px-4 bg-gray-600 hover:bg-gray-500 text-gray-200 font-semibold rounded-md transition-colors"
+              onClick={() => setIsStepByStepMode(!isStepByStepMode)}
+              className={`px-4 py-2 rounded-md font-medium transition-colors ${
+                isStepByStepMode 
+                  ? 'bg-accent text-white' 
+                  : 'bg-gray-600 text-gray-300 hover:bg-gray-500'
+              }`}
             >
-              Annulla
-            </button>
-            <button
-              type="submit"
-              className="py-2 px-6 bg-accent hover:bg-green-700 text-white font-semibold rounded-md transition-colors"
-            >
-              {isEditing ? 'Salva Modifiche' : 'Registra Allenamento'}
+              {isStepByStepMode ? 'Step-by-Step' : 'Vista Normale'}
             </button>
           </div>
         </div>
+
+        {isStepByStepMode ? (
+          <StepByStepExerciseForm
+            exercises={exercises}
+            allLoggedWorkouts={loggedWorkouts}
+            onExerciseChange={handleExerciseChange}
+            onSetDetailChange={handleSetDetailChange}
+            onAddSet={addSetToExercise}
+            onRemoveSet={removeSetFromExercise}
+            onRemove={removeExercise}
+            onSave={(notes, duration) => handleSubmit({ preventDefault: () => {} } as React.FormEvent, notes, duration)}
+            onCancel={() => navigate('/')}
+          />
+        ) : (
+          <div className="space-y-4">
+            {exercises.map((ex, index) => (
+              <LoggedExerciseItem 
+                key={ex.id || `logged-ex-${index}`} 
+                exercise={ex} 
+                index={index} 
+                allLoggedWorkouts={loggedWorkouts}
+                onChange={handleExerciseChange} 
+                onSetDetailChange={handleSetDetailChange}
+                onAddSet={addSetToExercise}
+                onRemoveSet={removeSetFromExercise}
+                onRemove={removeExercise}
+              />
+            ))}
+          </div>
+        )}
+        {!isStepByStepMode && (
+          <button
+            type="button"
+            onClick={addExercise}
+            className="flex items-center justify-center w-full mt-2 py-2 px-4 border border-dashed border-gray-600 rounded-md text-gray-400 hover:text-gray-200 hover:border-gray-500 transition-colors"
+            aria-label="Aggiungi un nuovo esercizio alla registrazione"
+          >
+            <PlusIcon className="w-5 h-5 mr-2" /> Aggiungi Esercizio alla Registrazione
+          </button>
+        )}
+
+        {!isStepByStepMode && (
+          <>
+            <div>
+              <label htmlFor="totalDuration" className="block text-sm font-medium text-gray-300 mb-1">Durata Totale Allenamento (minuti, opzionale)</label>
+              <input
+                type="number"
+                id="totalDuration"
+                value={totalDuration || ''}
+                onChange={(e) => setTotalDuration(e.target.value === '' ? undefined : parseInt(e.target.value))}
+                className="w-full p-3 bg-gray-700 text-gray-100 border border-gray-600 rounded-md focus:ring-2 focus:ring-accent focus:border-transparent outline-none"
+                placeholder="es., 60"
+              />
+            </div>
+            
+            <div>
+              <label htmlFor="overallNotes" className="block text-sm font-medium text-gray-300 mb-1">Note Generali Allenamento (Opzionale)</label>
+              <textarea
+                id="overallNotes"
+                value={overallNotes}
+                onChange={(e) => setOverallNotes(e.target.value)}
+                className="w-full p-3 bg-gray-700 text-gray-100 border border-gray-600 rounded-md focus:ring-2 focus:ring-accent focus:border-transparent outline-none"
+                rows={3}
+                placeholder="es., Ottima sessione! Un po' stanco sull'ultima serie."
+              />
+            </div>
+          </>
+        )}
+
+        {!isStepByStepMode && (
+          <div className="flex justify-between items-center pt-6 border-t border-gray-700">
+            <div>
+              {isEditing && (
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  className="flex items-center py-2 px-4 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-md transition-colors"
+                  title="Elimina questa registrazione"
+                >
+                  <TrashIcon className="w-5 h-5 mr-2" />
+                  Elimina
+                </button>
+              )}
+            </div>
+            <div className="flex items-center space-x-3">
+              <button
+                type="button"
+                onClick={() => navigate('/')}
+                className="py-2 px-4 bg-gray-600 hover:bg-gray-500 text-gray-200 font-semibold rounded-md transition-colors"
+              >
+                Annulla
+              </button>
+              <button
+                type="submit"
+                className="py-2 px-6 bg-accent hover:bg-green-700 text-white font-semibold rounded-md transition-colors"
+              >
+                {isEditing ? 'Salva Modifiche' : 'Registra Allenamento'}
+              </button>
+            </div>
+          </div>
+        )}
       </form>
     </div>
   );
