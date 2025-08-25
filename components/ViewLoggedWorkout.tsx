@@ -128,9 +128,18 @@ export const ViewLoggedWorkout: React.FC = () => {
       <h3 className="text-xl font-semibold text-gray-200 mb-4 border-t border-gray-700 pt-4">Esercizi Svolti:</h3>
       {log.exercises.length > 0 ? (
         <div className="space-y-4">
-          {log.exercises.map(exercise => (
-            <LoggedExerciseDisplay key={exercise.id} exercise={exercise} />
-          ))}
+          {log.exercises
+            .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+            .map((exercise, index) => (
+              <div key={exercise.id} className="relative">
+                <div className="absolute top-2 left-2 flex items-center justify-center w-6 h-6 bg-accent text-white text-xs font-bold rounded-full">
+                  {index + 1}
+                </div>
+                <div className="pl-10">
+                  <LoggedExerciseDisplay exercise={exercise} />
+                </div>
+              </div>
+            ))}
         </div>
       ) : (
         <p className="text-gray-400">Nessun esercizio è stato registrato per questa sessione.</p>

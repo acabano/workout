@@ -93,19 +93,22 @@ export const ViewTemplateDetail: React.FC = () => {
   
   const handleLogFromTemplate = () => {
     const today = new Date().toISOString().split('T')[0];
-    // Pass deep-copied and correctly formatted template exercises
-     const exercisesForLog = template.exercises.map(ex => ({
-      ...JSON.parse(JSON.stringify(ex)), // Deep copy
-      id: Date.now().toString(36) + Math.random().toString(36).substring(2), // New ID for log
-      setDetails: (ex.setDetails || []).map(sd => ({
-        ...JSON.parse(JSON.stringify(sd)), // Deep copy set detail
-        id: Date.now().toString(36) + Math.random().toString(36).substring(2), // New ID for set detail in log
-        // Migrazione automatica: se esiste weight ma non weight1/weight2, copia weight in weight1
-        weight1: sd.weight1 !== undefined ? sd.weight1 : (sd.weight !== undefined ? sd.weight : undefined),
-        weight2: sd.weight2 !== undefined ? sd.weight2 : undefined
-      })),
-      timedSets: typeof ex.timedSets === 'number' ? ex.timedSets : undefined, // Ensure timedSets is passed
-    }));
+    // Pass deep-copied and correctly formatted template exercises, sorted by order
+    const exercisesForLog = template.exercises
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+      .map((ex, index) => ({
+        ...JSON.parse(JSON.stringify(ex)), // Deep copy
+        id: Date.now().toString(36) + Math.random().toString(36).substring(2), // New ID for log
+        order: index, // Ensure order is preserved
+        setDetails: (ex.setDetails || []).map(sd => ({
+          ...JSON.parse(JSON.stringify(sd)), // Deep copy set detail
+          id: Date.now().toString(36) + Math.random().toString(36).substring(2), // New ID for set detail in log
+          // Migrazione automatica: se esiste weight ma non weight1/weight2, copia weight in weight1
+          weight1: sd.weight1 !== undefined ? sd.weight1 : (sd.weight !== undefined ? sd.weight : undefined),
+          weight2: sd.weight2 !== undefined ? sd.weight2 : undefined
+        })),
+        timedSets: typeof ex.timedSets === 'number' ? ex.timedSets : undefined, // Ensure timedSets is passed
+      }));
 
     navigate('/log-workout', { state: { defaultTemplateId: template.id, date: today, prefilledExercises: exercisesForLog } });
   };
@@ -150,9 +153,18 @@ export const ViewTemplateDetail: React.FC = () => {
       <h3 className="text-xl font-semibold text-gray-200 mb-4 border-t border-gray-700 pt-4">Esercizi in questo Modello:</h3>
       {template.exercises.length > 0 ? (
         <div className="space-y-4">
-          {template.exercises.map(exercise => (
-            <ExerciseDisplay key={exercise.id} exercise={exercise} />
-          ))}
+          {template.exercises
+            .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+            .map((exercise, index) => (
+              <div key={exercise.id} className="relative">
+                <div className="absolute top-2 left-2 flex items-center justify-center w-6 h-6 bg-primary text-white text-xs font-bold rounded-full">
+                  {index + 1}
+                </div>
+                <div className="pl-10">
+                  <ExerciseDisplay exercise={exercise} />
+                </div>
+              </div>
+            ))}
         </div>
       ) : (
         <p className="text-gray-400">Questo modello attualmente non ha esercizi.</p>

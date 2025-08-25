@@ -2,7 +2,7 @@ import React, { useContext, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AppContext } from '../App';
 import { APP_NAME } from '../constants';
-import { CalendarIcon, ChartBarIcon, ClipboardIcon, LogoutIcon, PlusIcon } from './IconComponents'; // Assicurati che le icone necessarie siano importate
+import { CalendarIcon, ChartBarIcon, LogoutIcon, PlusIcon } from './IconComponents'; // Assicurati che le icone necessarie siano importate
 
 // Icone per Import/Export (esempio, puoi crearle in IconComponents.tsx)
 const ExportIcon: React.FC<{ className?: string }> = ({ className = "w-5 h-5" }) => (

@@ -20,6 +20,7 @@ export interface Exercise {
   pause?: number; // in seconds (rest after this exercise before next, or after all sets of this one, or between timed sets)
   notes?: string;
   imageUrl?: string; // URL dell'immagine dell'esercizio
+  order?: number; // Ordine degli esercizi all'interno del template
 
   // @deprecated - These fields are for backward compatibility and will be converted 
   // to setDetails on load in forms. New data should use setDetails.

@@ -88,7 +88,14 @@ const LoggedWorkoutItem: React.FC<{log: LoggedWorkout; onDelete: (id: string) =>
           <h4 className="text-md font-medium text-gray-200">Esercizi Svolti:</h4>
           {log.exercises.length > 0 ? (
             <ul className="space-y-1">
-              {log.exercises.map(ex => <ExerciseDetail key={ex.id} exercise={ex} />)}
+              {log.exercises
+                .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+                .map((ex, index) => (
+                  <li key={ex.id} className="flex items-start space-x-2">
+                    <span className="text-xs text-gray-500 font-mono flex-shrink-0 mt-0.5">{index + 1}.</span>
+                    <ExerciseDetail exercise={ex} />
+                  </li>
+                ))}
             </ul>
           ) : (
             <p className="text-sm text-gray-400">Nessun esercizio registrato per questa sessione.</p>

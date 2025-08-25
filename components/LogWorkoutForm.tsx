@@ -1,7 +1,7 @@
 import React, { useState, useContext, useEffect, useCallback, memo } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { AppContext } from '../App';
-import { LoggedWorkout, Exercise, WorkoutTemplate, SetDetail } from '../types';
+import { LoggedWorkout, Exercise, SetDetail } from '../types';
 import { PlusIcon, TrashIcon, HistoryIcon, LoadIcon } from './IconComponents';
 import { ExerciseTimer } from './ExerciseTimer';
 import { ExerciseHistoryModal } from './ExerciseHistoryModal';
@@ -397,20 +397,24 @@ export const LogWorkoutForm: React.FC = () => {
     }
     const template = templates.find(t => t.id === newTemplateId);
     if (template) {
-      setExercises(template.exercises.map(ex => 
-        convertToNewFormatIfNeeded({ 
-          ...JSON.parse(JSON.stringify(ex)), 
-          id: generateId(), 
-          setDetails: (ex.setDetails || []).map(sd => ({ 
-            ...JSON.parse(JSON.stringify(sd)),
-            id: generateId(),
-            // Migrazione automatica: se esiste weight ma non weight1/weight2, copia weight in weight1
-            weight1: sd.weight1 !== undefined ? sd.weight1 : (sd.weight !== undefined ? sd.weight : undefined),
-            weight2: sd.weight2 !== undefined ? sd.weight2 : undefined
-          })),
-          timedSets: typeof ex.timedSets === 'number' ? ex.timedSets : undefined
-        })
-      ));
+      // Sort exercises by order field, then map them
+      const sortedExercises = template.exercises
+        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+        .map(ex => 
+          convertToNewFormatIfNeeded({ 
+            ...JSON.parse(JSON.stringify(ex)), 
+            id: generateId(), 
+            setDetails: (ex.setDetails || []).map(sd => ({ 
+              ...JSON.parse(JSON.stringify(sd)),
+              id: generateId(),
+              // Migrazione automatica: se esiste weight ma non weight1/weight2, copia weight in weight1
+              weight1: sd.weight1 !== undefined ? sd.weight1 : (sd.weight !== undefined ? sd.weight : undefined),
+              weight2: sd.weight2 !== undefined ? sd.weight2 : undefined
+            })),
+            timedSets: typeof ex.timedSets === 'number' ? ex.timedSets : undefined
+          })
+        );
+      setExercises(sortedExercises);
     } else {
       setExercises([{ id: generateId(), name: '', setDetails: [{id: generateId(), reps: undefined, weight1: undefined, weight2: undefined}], timedSets: undefined }]);
     }
@@ -479,7 +483,14 @@ export const LogWorkoutForm: React.FC = () => {
   };
 
   const addExercise = () => {
-    setExercises([...exercises, { id: generateId(), name: '', setDetails: [{id: generateId(), reps: undefined, weight1: undefined, weight2: undefined}], timedSets: undefined }]);
+    const newExercise: Exercise = {
+      id: generateId(),
+      name: '',
+      setDetails: [{id: generateId(), reps: undefined, weight1: undefined, weight2: undefined}],
+      timedSets: undefined,
+      order: exercises.length // Assign the next order number
+    };
+    setExercises([...exercises, newExercise]);
   };
 
   const removeExercise = (index: number) => {

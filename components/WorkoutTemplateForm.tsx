@@ -1,26 +1,74 @@
 ﻿import React, { useState, useContext, useEffect, useCallback } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import {
+  useSortable,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import { AppContext } from '../App';
 import { WorkoutTemplate, Exercise, SetDetail } from '../types';
-import { PlusIcon, TrashIcon } from './IconComponents';
+import { PlusIcon, TrashIcon, DragHandleIcon } from './IconComponents';
 import { ExerciseImages } from './ExerciseImages';
 import { ExerciseSetRow } from './ExerciseSetRow';
 
 // Helper to generate unique IDs (simple version)
 const generateId = () => Date.now().toString(36) + Math.random().toString(36).substring(2);
 
-const ExerciseItem: React.FC<{ 
+const SortableExerciseItem: React.FC<{ 
   exercise: Exercise; 
   index: number; 
-  onChange: (index: number, field: keyof Exercise, value: any) => void; // value can be string, number, or SetDetail[]
+  onChange: (index: number, field: keyof Exercise, value: any) => void;
   onSetDetailChange: (exerciseIndex: number, setIndex: number, field: keyof SetDetail, value: string | number) => void;
   onAddSet: (exerciseIndex: number) => void;
   onRemoveSet: (exerciseIndex: number, setIndex: number) => void;
   onRemove: (index: number) => void;
 }> = ({ exercise, index, onChange, onSetDetailChange, onAddSet, onRemoveSet, onRemove }) => {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: exercise.id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
   return (
-    <div className="relative space-y-3 rounded-md bg-gray-700 p-4">
-       <button 
+    <div 
+      ref={setNodeRef} 
+      style={style}
+      className={`relative space-y-3 rounded-md bg-gray-700 p-4 ${isDragging ? 'shadow-lg' : ''}`}
+    >
+      {/* Drag Handle */}
+      <div className="absolute top-2 left-2 flex items-center justify-center w-8 h-8 bg-gray-600 rounded-full cursor-grab active:cursor-grabbing hover:bg-gray-500 transition-colors" {...attributes} {...listeners}>
+        <DragHandleIcon className="h-4 w-4 text-gray-300" />
+      </div>
+
+      {/* Exercise Number Badge */}
+      <div className="absolute top-2 left-12 flex items-center justify-center w-6 h-6 bg-primary text-white text-xs font-bold rounded-full">
+        {index + 1}
+      </div>
+      
+      <button 
         type="button" 
         onClick={() => onRemove(index)} 
         className="absolute top-2 right-2 text-red-400 hover:text-red-300 p-1 bg-gray-600 rounded-full"
@@ -45,7 +93,7 @@ const ExerciseItem: React.FC<{
         <h4 className="text-sm font-medium text-gray-300">Serie e Ripetizioni (per esercizi con peso):</h4>
         {exercise.setDetails && exercise.setDetails.map((set, setIdx) => (
           <ExerciseSetRow 
-            key={set.id} // Ensure key is stable
+            key={set.id}
             set={set}
             setIndex={setIdx}
             exerciseIndex={index}
@@ -149,6 +197,14 @@ export const WorkoutTemplateForm: React.FC = () => {
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [isEditing, setIsEditing] = useState(false);
 
+  // Sensors for drag and drop
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
+
   const convertToNewFormatIfNeeded = useCallback((exercise: Exercise): Exercise => {
     let newSetDetails: SetDetail[] = (exercise.setDetails || []).map(sd => ({
       ...sd, 
@@ -176,6 +232,7 @@ export const WorkoutTemplateForm: React.FC = () => {
       id: exercise.id || generateId(), // Ensure exercise has an ID
       setDetails: newSetDetails,
       timedSets: typeof exercise.timedSets === 'number' ? exercise.timedSets : undefined,
+      order: exercise.order !== undefined ? exercise.order : 0, // Ensure order is set
       // Clear old fields after potential conversion or if new format is already in use
       sets: undefined, 
       reps: undefined, 
@@ -190,7 +247,10 @@ export const WorkoutTemplateForm: React.FC = () => {
     if (aiGeneratedTemplate) {
       setTemplateName(aiGeneratedTemplate.name);
       setTemplateDescription(aiGeneratedTemplate.description || '');
-      setExercises(aiGeneratedTemplate.exercises.map(ex => convertToNewFormatIfNeeded(JSON.parse(JSON.stringify(ex)))));
+      const exercisesWithOrder = aiGeneratedTemplate.exercises
+        .map((ex) => convertToNewFormatIfNeeded(JSON.parse(JSON.stringify(ex))))
+        .map((ex, index) => ({ ...ex, order: ex.order !== undefined ? ex.order : index }));
+      setExercises(exercisesWithOrder);
       setIsEditing(false); // This is a new template based on AI suggestion
       // Clear location state to prevent re-populating if the user navigates away and back
       window.history.replaceState({}, document.title);
@@ -199,8 +259,11 @@ export const WorkoutTemplateForm: React.FC = () => {
       if (existingTemplate) {
         setTemplateName(existingTemplate.name);
         setTemplateDescription(existingTemplate.description || '');
-        // Deep copy exercises and ensure conversion for each
-        setExercises(existingTemplate.exercises.map(ex => convertToNewFormatIfNeeded(JSON.parse(JSON.stringify(ex)))));
+        // Deep copy exercises and ensure conversion for each, with proper ordering
+        const exercisesWithOrder = existingTemplate.exercises
+          .map((ex) => convertToNewFormatIfNeeded(JSON.parse(JSON.stringify(ex))))
+          .map((ex, index) => ({ ...ex, order: ex.order !== undefined ? ex.order : index }));
+        setExercises(exercisesWithOrder);
         setIsEditing(true);
       } else {
         // If template not found, redirect to prevent errors
@@ -209,7 +272,13 @@ export const WorkoutTemplateForm: React.FC = () => {
       }
     } else {
       // New template, add one default empty exercise with one empty setDetail
-      setExercises([{ id: generateId(), name: '', setDetails: [{id: generateId(), reps: undefined, weight1: undefined, weight2: undefined}], timedSets: undefined }]);
+      setExercises([{ 
+        id: generateId(), 
+        name: '', 
+        setDetails: [{id: generateId(), reps: undefined, weight1: undefined, weight2: undefined}], 
+        timedSets: undefined,
+        order: 0
+      }]);
       setIsEditing(false);
       setTemplateName('');
       setTemplateDescription('');
@@ -278,11 +347,38 @@ export const WorkoutTemplateForm: React.FC = () => {
 
 
   const addExercise = () => {
-    setExercises([...exercises, { id: generateId(), name: '', setDetails: [{id: generateId(), reps: undefined, weight1: undefined, weight2: undefined}], timedSets: undefined }]);
+    const newExercise: Exercise = {
+      id: generateId(),
+      name: '',
+      setDetails: [{id: generateId(), reps: undefined, weight1: undefined, weight2: undefined}],
+      timedSets: undefined,
+      order: exercises.length // Assign the next order number
+    };
+    setExercises([...exercises, newExercise]);
   };
 
   const removeExercise = (index: number) => {
     setExercises(exercises.filter((_, i) => i !== index));
+  };
+
+  // Handle drag end for reordering exercises
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+
+    if (active.id !== over?.id) {
+      setExercises((items) => {
+        const oldIndex = items.findIndex(item => item.id === active.id);
+        const newIndex = items.findIndex(item => item.id === over?.id);
+
+        const newItems = arrayMove(items, oldIndex, newIndex);
+        
+        // Update order field for all exercises
+        return newItems.map((exercise, index) => ({
+          ...exercise,
+          order: index
+        }));
+      });
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -301,7 +397,7 @@ export const WorkoutTemplateForm: React.FC = () => {
     }
 
 
-    const processedExercises = exercises.map(ex => {
+    const processedExercises = exercises.map((ex, index) => {
       const duration = ex.duration === undefined || isNaN(ex.duration) || ex.duration <= 0 ? undefined : Number(ex.duration);
       let timedSets = ex.timedSets === undefined || isNaN(ex.timedSets) || ex.timedSets <=0 ? undefined : Number(ex.timedSets);
       
@@ -314,7 +410,6 @@ export const WorkoutTemplateForm: React.FC = () => {
       // This logic primarily cleans up for saving.
       if (duration && timedSets === undefined && (!ex.setDetails || ex.setDetails.length === 0)) {
          // It's a single timed effort. Could set timedSets = 1, but leaving as undefined is also fine.
-         // Let's explicitly set to 1 if duration is present and no setDetails, to be clear it's one round.
          // Or, better, only set timedSets if > 1. If 1, it's implied by duration.
          // For storage, only store timedSets if it's > 0 and duration is also > 0.
       }
@@ -323,6 +418,7 @@ export const WorkoutTemplateForm: React.FC = () => {
       return {
       ...ex,
       id: ex.id || generateId(),
+      order: ex.order !== undefined ? ex.order : index, // Ensure order is preserved
       setDetails: (ex.setDetails || []).map(sd => ({
           ...sd, 
           id: sd.id || generateId(),
@@ -399,20 +495,31 @@ export const WorkoutTemplateForm: React.FC = () => {
 
         <h3 className="border-t border-gray-700 pt-4 text-xl font-semibold text-gray-200">Esercizi</h3>
         
-        <div className="space-y-4">
-          {exercises.map((ex, index) => (
-            <ExerciseItem 
-              key={ex.id || `exercise-${index}`} // Use ex.id for key
-              exercise={ex} 
-              index={index} 
-              onChange={handleExerciseChange} 
-              onSetDetailChange={handleSetDetailChange}
-              onAddSet={addSetToExercise}
-              onRemoveSet={removeSetFromExercise}
-              onRemove={removeExercise}
-            />
-          ))}
-        </div>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={handleDragEnd}
+        >
+          <SortableContext
+            items={exercises.map(ex => ex.id)}
+            strategy={verticalListSortingStrategy}
+          >
+            <div className="space-y-4">
+              {exercises.map((ex, index) => (
+                <SortableExerciseItem 
+                  key={ex.id || `exercise-${index}`}
+                  exercise={ex} 
+                  index={index} 
+                  onChange={handleExerciseChange} 
+                  onSetDetailChange={handleSetDetailChange}
+                  onAddSet={addSetToExercise}
+                  onRemoveSet={removeSetFromExercise}
+                  onRemove={removeExercise}
+                />
+              ))}
+            </div>
+          </SortableContext>
+        </DndContext>
 
         <button
           type="button"
